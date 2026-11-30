@@ -112,11 +112,27 @@ textarea:focus {
 
 .top-bar {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 16px;
     color: #64748b;
     font-weight: 600;
+}
+
+/* 練習中途回到輸入畫面。放在最左邊是因為小朋友和家長都習慣左上角是「返回」。
+   刻意用灰底不用主色，才不會比「聽發音」「說話」還搶眼。 */
+.exit-btn {
+    min-height: 44px;
+    padding: 10px 14px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    color: #475569;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
 }
 
 .progress {

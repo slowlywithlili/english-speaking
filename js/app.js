@@ -661,11 +661,15 @@ function showFinish() {
     const starCount = ratio >= 1 ? 5 : ratio >= .8 ? 4 : ratio >= .6 ? 3 : ratio >= .4 ? 2 : 1;
     $('stars').textContent = '⭐'.repeat(starCount);
 }
+// 回到輸入畫面。完成畫面和練習中途的「← 回輸入畫面」共用這一個：
+// 練習到一半離開的話，要先把朗讀、錄音和計時器全部停掉（stopCurrentQuestion），
+// 不然離開之後還會聽到聲音、或是辨識結果晚一步跳出來。
+// 輸入框裡的文字不會被清掉，按「開始練習」就能從第 1 題重來。
 function backToParent() {
-    clearTimeout(speakTimer);
-    clearTimeout(advanceTimer);
+    stopCurrentQuestion();
     clearNotice();
-    stopSpeaking();
+    $('practiceScreen').style.display = 'none';
     $('finishScreen').style.display = 'none';
     $('parentScreen').style.display = 'block';
+    window.scrollTo(0, 0);
 }
