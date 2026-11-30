@@ -210,17 +210,38 @@ function saveHistory(text) {
     catch { notify('這個瀏覽器無法保存最近輸入；本次仍可正常練習。'); }
     renderHistory();
 }
+// 趁「使用者剛按過東西」把音訊叫醒。瀏覽器（iOS 最嚴格）只肯在使用者手勢裡
+// 啟動或喚醒 AudioContext，手勢一過就叫不醒了。
+// 所以除了按開始練習、聽發音、麥克風之外，**畫面上任何一次點擊**都順手叫一次：
+// 這樣就算語音朗讀或語音辨識中途把音訊接管走，下一次碰畫面就會自己恢復。
 function unlockSound() {
     if (!$('soundEnabled').checked) return;
+    wakeAudio();
+}
+// 回傳 AudioContext（必要時才建立），順便把睡著的叫醒。
+// resume() 是非同步的，叫醒不保證成功，所以呼叫端要自己處理。
+function wakeAudio() {
     try {
         const Audio = window.AudioContext || window.webkitAudioContext;
-        if (!Audio) return;
+        if (!Audio) return null;
         audioContext ||= new Audio();
-        if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
-    } catch { /* Visual reward still works when audio is unavailable. */ }
+        if (audioContext.state !== 'running') audioContext.resume().catch(() => {});
+        return audioContext;
+    } catch { return null; }   /* 沒有聲音的時候，畫面上的獎勵照樣出得來 */
 }
+// 答對的旋律。
+// 這裡**不能**用「state 必須是 running 才播」當門檻：iPad 上語音朗讀和語音辨識
+// 會把音訊接管過去，答對的那一刻 AudioContext 常常是 suspended／interrupted，
+// 結果獎勵圖片出來了卻一點聲音都沒有。改成先叫醒、醒了再排音符；
+// 真的叫不醒就安靜地算了，不要擋住練習。
 function playSuccessSound() {
-    if (!$('soundEnabled').checked || !audioContext || audioContext.state !== 'running') return;
+    if (!$('soundEnabled').checked) return;
+    const ctx = wakeAudio();
+    if (!ctx) return;
+    if (ctx.state === 'running') { scheduleSuccessNotes(); return; }
+    ctx.resume().then(scheduleSuccessNotes).catch(() => {});
+}
+function scheduleSuccessNotes() {
     try {
         rewards[currentReward].notes.forEach((frequency,i) => {
             const oscillator = audioContext.createOscillator();
@@ -236,6 +257,10 @@ function playSuccessSound() {
         });
     } catch { /* Sound errors must not interrupt practice. */ }
 }
+// 最後一道保險：畫面上任何一次按下去都把音訊叫醒。
+// 用 pointerdown 而不是 click，是因為它比較早發生，而且 iOS 認它是使用者手勢。
+document.addEventListener('pointerdown', unlockSound, { passive: true });
+
 if (publicPracticeURL) $('openPracticeLink').href = publicPracticeURL;
 $('appVersion').textContent = '版本 ' + SETTINGS.appVersion;
 loadHistory();
@@ -306,6 +331,20 @@ function pickVoice() {
 }
 function refreshVoice() { chosenVoice = pickVoice(); }
 
+// 答對音效的開關：瀏覽器（尤其是 Safari）重新整理後會自己還原打勾狀態，
+// 曾經關過就可能在下次打開時莫名其妙還是關著。所以自己記、自己設回去。
+const soundKey = 'english-speaking-sound-v1';
+try {
+    const saved = localStorage.getItem(soundKey);
+    if (saved === '1' || saved === '0') $('soundEnabled').checked = saved === '1';
+    else $('soundEnabled').checked = true;
+} catch { $('soundEnabled').checked = true; }
+$('soundEnabled').addEventListener('change', () => {
+    try { localStorage.setItem(soundKey, $('soundEnabled').checked ? '1' : '0'); }
+    catch { /* 記不起來不影響這次練習。 */ }
+    unlockSound();   /* 剛打開的時候就是一個使用者手勢，趁現在把音訊叫醒 */
+});
+
 // 語速滑桿：settings.js 的 speechRate 是預設值，孩子在練習畫面調過之後，
 // 會記在這台裝置的瀏覽器裡，下次打開就沿用。
 const speedKey = 'english-speaking-speed-v1';
@@ -375,6 +414,7 @@ function makeUtterance(text) {
 }
 function speakQuestion() {
     if (recordingState !== 'idle') return;
+    unlockSound();   /* 按「聽一次」也是使用者手勢，順手把獎勵音效的音訊叫醒 */
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
         notify('這個瀏覽器不支援語音播放。');
         return;
@@ -473,6 +513,8 @@ function stopRecording() {
     }
 }
 micButton.addEventListener('click', () => {
+    // 結束錄音這一下，是答對之前的最後一個使用者手勢 —— 錯過它就沒機會喚醒音訊了
+    unlockSound();
     if (recordingState === 'listening') stopRecording();
     else startRecording();
 });
